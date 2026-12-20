@@ -9,7 +9,16 @@ FROM caddy:2 AS web
 COPY Caddyfile /etc/caddy/Caddyfile
 
 WORKDIR /srv
-COPY index.html app.js dashboard.js style.css ./
+COPY index.html games.js app.js dashboard.js style.css ./
+COPY VERSION.md /tmp/VERSION.md
+RUN set -eu; \
+    version="$(cat /tmp/VERSION.md)"; \
+    for file in *.js *.css; do \
+      target="${file%.*}.$version.${file##*.}"; \
+      cp "$file" "$target"; \
+      sed -i "s|\"$file\"|\"$target\"|g" index.html; \
+      grep -Fq "\"$target\"" index.html; \
+    done
 COPY assets/ ./assets/
 
 USER 65532:65532

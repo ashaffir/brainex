@@ -15,7 +15,20 @@ ORIGINAL_GAMES = ("gallery", "pattern", "attention", "words", "numbers", "route"
 MEMORY = ("pairs", "backspan", "gallery", "route")
 SPEED = ("choice", "attention")
 REASONING = ("pattern", "shape", "numbers", "words")
-GAMES = ORIGINAL_GAMES + ("pairs", "backspan", "choice", "watch", "deduction")
+GROUPS = (
+    (*MEMORY, "nback", "faces", "missing", "maze"),
+    (*SPEED, "watch", "color", "divided", "time", "rule", "builder"),
+    (*REASONING, "deduction", "tower", "cashier", "logic"),
+)
+GAMES = tuple(game for group in GROUPS for game in group)
+NEW_ROUNDS = {"nback": 12, "faces": 6, "missing": 8, "maze": 5, "color": 20, "divided": 12,
+              "time": 6, "rule": 10, "builder": 8, "tower": 3, "cashier": 10, "logic": 5}
+
+
+def rotation(day):
+    n = day.toordinal()
+    return [group[(i + n + j * (n // 8)) % len(group)]
+            for i in range(8) for j, group in enumerate(GROUPS)]
 
 
 def connect():
@@ -97,6 +110,9 @@ def state(db, player, zone):
     dashboard = {game: summary(db, player, game, today) for game in ("", *GAMES)}
     done = [r[0] for r in db.execute("SELECT id FROM results WHERE player=? AND daily=?",
                                       (player, today.isoformat()))]
+    count, active = db.execute("""
+        SELECT count(*), coalesce(sum(active_ms),0) FROM daily_play WHERE player=? AND day=?
+        """, (player, today.isoformat())).fetchone()
     oldest = db.execute("""
         SELECT p.entry,p.deck,r.time FROM pair_sessions p JOIN results r
         ON r.player=p.player AND r.entry=p.entry
@@ -108,7 +124,8 @@ def state(db, player, zone):
     recall = {"entry": due["entry"], "deck": json.loads(due["deck"]), "time": due["time"]} if due else None
     benchmark = db.execute("SELECT band,score,time FROM fluency WHERE player=? ORDER BY time DESC,rowid DESC LIMIT 1",
                            (player,)).fetchone()
-    return {"benchmark": dict(benchmark) if benchmark else None, "recallWaitMs": wait, "recall": recall, "dashboard": dashboard, "day": today.isoformat(), "plan": daily_games(today), "done": done}
+    return {"rotation": rotation(today), "played": count, "activeMs": active,
+            "benchmark": dict(benchmark) if benchmark else None, "recallWaitMs": wait, "recall": recall, "dashboard": dashboard, "day": today.isoformat(), "plan": daily_games(today), "done": done}
 
 
 AGE_BANDS = ("Under 20", "20–29", "30–39", "40–49", "50–59", "60–69", "70–79", "80+")
@@ -205,8 +222,13 @@ def save(db, player, item, importing):
             or (median is not None and (type(median) is not int or not 0 <= median < 2**53))):
         raise ValueError()
     day = item.get("daily")
-    if day is not None and (importing or game not in daily_games(date.fromisoformat(day))
-                            or day != date.fromisoformat(day).isoformat()):
+    active = item.get("activeMs")
+    if day is not None and (importing or day != date.fromisoformat(day).isoformat()):
+        raise ValueError()
+    if active is not None:
+        if day is None or type(active) is not int or not 0 <= active <= 86400000 or "levels" not in item:
+            raise ValueError()
+    elif day is not None and game not in daily_games(date.fromisoformat(day)):
         raise ValueError()
     if importing:
         index = item["index"]
@@ -218,10 +240,16 @@ def save(db, player, item, importing):
         key = item["key"]
         if not re.fullmatch(r"[0-9a-f]{32}", key):
             raise ValueError()
+    # Legacy daily results are unique per game. Timed rotations can repeat.
+    legacy_day = day if active is None else None
     inserted = db.execute("""INSERT INTO results(player,entry,id,score,total,time,medianMs,daily)
                   VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
-               (player, key, game, score, item.get("total"), stamp, median, day))
+               (player, key, game, score, item.get("total"), stamp, median, legacy_day))
+    if inserted.rowcount and active is not None:
+        db.execute("INSERT INTO daily_play VALUES(?,?,?,?)", (player,key,day,active))
     adaptive = "levels" in item or "nextLevel" in item
+    if game in NEW_ROUNDS and (not adaptive or total != NEW_ROUNDS[game]):
+        raise ValueError()
     if game in ("watch", "deduction") and (not adaptive or total != (60 if game == "watch" else 10)):
         raise ValueError()
     if inserted.rowcount and adaptive:
@@ -326,6 +354,11 @@ if __name__ == "__main__":
                 medianMs INTEGER, daily TEXT,
                 PRIMARY KEY(player,entry), UNIQUE(player,daily,id)
             );
+            CREATE TABLE IF NOT EXISTS daily_play (
+                player TEXT NOT NULL, entry TEXT NOT NULL, day TEXT NOT NULL, active_ms INTEGER NOT NULL,
+                PRIMARY KEY(player,entry)
+            );
+            CREATE INDEX IF NOT EXISTS play_day ON daily_play(player,day);
             CREATE TABLE IF NOT EXISTS fluency (
                 player TEXT NOT NULL, entry TEXT NOT NULL, band TEXT NOT NULL, score INTEGER NOT NULL,
                 time INTEGER NOT NULL, PRIMARY KEY(player,entry)

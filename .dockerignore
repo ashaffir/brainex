@@ -1,6 +1,8 @@
 *
 !index.html
+!VERSION.md
 !app.js
+!games.js
 !style.css
 !assets/
 !assets/**

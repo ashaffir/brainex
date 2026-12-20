@@ -4,6 +4,8 @@
 	}
 	handle {
 		root * /srv
+		@page path / /index.html
+		header @page Cache-Control "no-cache, must-revalidate"
 		file_server
 	}
 }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.1
+
+- The training room now revalidates its HTML and loads versioned scripts and styles so cached files from older releases no longer hide new games.
+
+## 0.11.0
+
+- Choose a 10, 20 or 30-minute daily goal. Brainex saves active scored time after each game and continues rotating games until you reach your goal.
+- Added Dual N-Back, Color Conflict, Tower Planner, Mental Cashier, Face & Name, Missing Object, Rule Breaker, Divided Attention, Word Builder, Maze Runner, Time Sense and Logic Grid with adaptive difficulty and dashboard scores.
+
+## 0.10.1
+
+- Added an optional Docker tunnel for email-protected access at `brainex.shaffir.org`.
+
 ## 0.10.0
 
 - Added Beacon Watch for sustained attention and Clue Chain for deductive reasoning. Both support adaptive play, two warm-ups, saved progress, and the daily rotation. Beacon Watch tracks missed stars and false alarms separately.

@@ -947,3 +947,133 @@ button:disabled {
 .clue-list { padding-left: 1.5em; font-size: 1.12rem; line-height: 1.6; }
 .clue-options { display: grid; gap: .6rem; }
 .clue-options .game-btn { margin: 0; text-align: left; white-space: normal; }
+
+.durations {
+  display: flex;
+  gap: 6px;
+  margin-top: 20px;
+}
+
+.durations button {
+  background: transparent;
+  border: 1px solid #ffffff80;
+  border-radius: 6px;
+  padding: 10px clamp(7px,1.2vw,18px);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.durations [aria-pressed=true] {
+  background: #f1cf89;
+  color: var(--ink);
+}
+
+.copy progress {
+  width: 100%;
+  height: 12px;
+  accent-color: #f1cf89;
+  margin: 16px 0 4px;
+}
+
+.daily-clock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 12px;
+}
+
+.daily-clock button { padding: 6px 12px; }
+.thumb:is(.color,.maze,.cashier,.divided) { background: #d4dadf; }
+.thumb:is(.faces,.time,.tower,.builder) { background: #ebd1b5; }
+.thumb:is(.nback,.rule,.logic,.missing) { background: #c2d7cb; }
+
+.challenge {
+  background: #e2eee6;
+  border-radius: 9px;
+  padding: clamp(10px,3vw,22px);
+  text-align: center;
+  font-size: 20px;
+  margin-bottom: 18px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.cells {
+  display: grid;
+  grid-template-columns: repeat(var(--size,3),1fr);
+  gap: 3px;
+  max-width: 280px;
+  margin: auto;
+}
+
+.cells span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: white;
+  border-radius: 4px;
+  color: #ae4218;
+}
+
+.cells .lit { background: var(--green); }
+.nback-board .cells { max-width: 175px; margin-bottom: 10px; }
+.color-board { background: white; }
+.ink { font-size: clamp(26px,7vw,44px); overflow-wrap: anywhere; }
+.ink small { display: block; font-size: 0.6em; }
+.tower-board,.divided-board,.faces-board,.missing-board {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  gap: 6px;
+}
+
+.divided-board { font-size: clamp(26px,6vw,42px); }
+.divided-board span { width: 44%; }
+.tower-board button {
+  flex: 1;
+  border-radius: 6px;
+  border: 2px solid transparent;
+  padding: 0;
+  background: #fff9eb;
+}
+
+.tower-board button span {
+  height: 150px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 3px solid #896944;
+  background: linear-gradient(90deg,transparent 47%,#ac956e 47% 53%,transparent 53%);
+}
+
+.tower-board b {
+  background: var(--green);
+  color: white;
+  font-size: 15px;
+  border-radius: 6px;
+}
+
+.tower-board [aria-pressed=true] { border-color: var(--orange); background: #ffe3ad; }
+.faces-board div { width: 30%; font-size: 16px; }
+.faces-board svg { display: block; max-width: 110px; margin: auto; }
+.faces-board > svg { width: 110px; }
+.missing-board div { font-size: 14px; width: 22%; }
+.missing-board span { display: block; font-size: 28px; }
+.rule-board { font-size: 16px; font-weight: 400; }
+.rule-board + .actions button { width: 100%; }
+.builder-board { text-transform: uppercase; letter-spacing: 3px; }
+.builder-board button,.logic-board button {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: white;
+  min-height: 40px;
+}
+
+.builder-board button { width: 40px; text-transform: uppercase; margin: 3px; }
+.builder-board button:disabled { opacity: 0.35; }
+.logic-board { padding: 4px; }
+.logic-board table { width: 100%; font-size: clamp(12px,3vw,16px); table-layout: fixed; }
+.logic-board button { width: 100%; padding: 0; }
+.logic-board [aria-pressed=true] { background: var(--green); color: white; }

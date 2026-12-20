@@ -12,7 +12,8 @@ const games = {
   words: { rounds: 10, title: 'Word Sort', skill: 'Verbal classification', intro: 'Read the category and choose the word that belongs. Use the labeled arrow key or tap your choice.', format: '10 word pairs', short: 'Match a word to its category.' },
   pairs: { rounds: 4, title: 'Memory Postcards', skill: 'Associative memory', intro: 'Picture objects in a set of locations. Recall each object from its location, then revisit the game after at least 24 hours for a delayed test.', format: 'one recall set', short: 'Remember what you left where, even on a later visit.' },
   backspan: { rounds: 8, title: 'Reverse Span', skill: 'Working memory', intro: 'Study a sequence of digits. Hide it and enter the digits in reverse order. The sequence length adjusts to your answers.', format: '8 sequences', short: 'Hold a sequence in mind and reverse it.' },
-  choice: { rounds: 16, title: 'Choice Flash', skill: 'Choice response speed', intro: 'Wait for the cue and press the key or button matching its center arrow. Aim for accuracy first. Your median time uses correct scored responses.', format: '16 signals', short: 'Respond to an unpredictable left or right cue.' }
+  choice: { rounds: 16, title: 'Choice Flash', skill: 'Choice response speed', intro: 'Wait for the cue and press the key or button matching its center arrow. Aim for accuracy first. Your median time uses correct scored responses.', format: '16 signals', short: 'Respond to an unpredictable left or right cue.' },
+  ...extraGames
 };
 const art = { wave:'The Great Wave', pearl:'Girl with a Pearl Earring', sun:'Sunflowers', apples:'The Basket of Apples', park:'A Sunday on La Grande Jatte', night:'The Starry Night', scream:'The Scream', wanderer:'Wanderer above the Sea of Fog', gothic:'American Gothic', sleeping:'The Sleeping Gypsy', temeraire:'The Fighting Temeraire' };
 const main = document.querySelector('main');
@@ -70,6 +71,8 @@ function validLegacy(r) {
 
 async function load() {
   try {
+    const preferred = Number(localStorage.getItem('brainex.minutes'));
+    if (durations.includes(preferred)) minutes = preferred;
     playerToken = localStorage.getItem('brainex.player');
     if (!playerToken) {
       playerToken = randomKey(32);
@@ -98,6 +101,7 @@ async function load() {
 }
 
 function thumbnail(id) {
+  if (extraGames[id]) return '<div class="digits">'+extraGames[id].tiles.map(tile => '<b>'+tile+'</b>').join('')+'</div>';
   if (id === 'watch') return '<div class="signals"><b>◆</b><b>★</b><b>●</b></div>';
   if (id === 'deduction') return '<div class="digits"><b>A</b><b>≺</b><b>B</b></div>';
   if (id === 'gallery') return '<img class="small-frame first" src="assets/park.webp" alt=""><img class="small-frame second" src="assets/wave.webp" alt="">';
@@ -150,7 +154,7 @@ function performanceNote(previous,latest) {
       deduction:'Put the clues in order, then follow the links between the people in each answer.',
       words:'Read the category first, then check each word against it.'
     };
-    note += ' '+tips[latest.id];
+    note += ' '+(tips[latest.id] ?? games[latest.id].short);
   }
   return note;
 }
@@ -193,6 +197,19 @@ main.addEventListener('change',e => {
   }
 });
 
+const durations = [10,20,30];
+let minutes = 20;
+
+function playTime(ms) {
+  const seconds = Math.floor(ms/1000);
+  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
+
+function nextDaily(offset = 0) {
+  if (snapshot.activeMs >= minutes*60000) return null;
+  return snapshot.rotation[(snapshot.played+offset)%snapshot.rotation.length];
+}
+
 function render() {
   const route = ['library','progress'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'training';
   if (!snapshot) return;
@@ -204,9 +221,21 @@ function render() {
   });
   const date = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
   if (route === 'training') {
-    const next = snapshot.plan.find(id => !snapshot.done.includes(id));
-    const steps = snapshot.plan.map(id => `<li>${games[id].title}${snapshot.done.includes(id) ? ' <small>✓ Complete</small>' : ''}</li>`).join('');
-    main.innerHTML = `<div class="eye">${date}</div><h1>The Training Room</h1><section class="hero" aria-labelledby="feature-title"><div class="copy"><div class="meta">Daily training · ${snapshot.done.length} of ${snapshot.plan.length} complete</div><h2 id="feature-title">Today’s <em>session</em></h2><p>Try one session on three spaced days a week. Each set is available for the day.</p><ol class="daily-plan">${steps}</ol>${snapshot.recall && !snapshot.plan.includes('pairs') ? '<p><button class="secondary" data-start="pairs">Review earlier Memory Postcards</button></p>' : ''}${next ? '<button class="primary" data-daily>'+(snapshot.done.length?'Resume':'Start')+' daily session →</button>' : '<p>Daily session complete. A new set arrives tomorrow.</p>'}</div><div class="wall" role="img" aria-label="A gallery wall displaying The Great Wave, Girl with a Pearl Earring, and Sunflowers"><img class="frame a" src="assets/wave.webp" alt=""><img class="frame b" src="assets/pearl.webp" alt=""><img class="frame c" src="assets/sun.webp" alt=""><i class="plate p1"></i><i class="plate p2"></i></div></section><section><div class="section-head"><h2>Game library</h2><a class="link" href="#library">View all games <span>↗</span></a></div>${cards()}</section>`;
+    const next = nextDaily();
+    const options = durations.map(m => `<button data-minutes="${m}" aria-pressed="${m===minutes}">${m} min</button>`).join('');
+    const steps = next ? [0,1,2].map(i => `<li>${games[nextDaily(i)].title}</li>`).join('') : '';
+    main.innerHTML = `<div class="eye">${date}</div><h1>The Training Room</h1><section class="hero" aria-labelledby="feature-title"><div class="copy"><div class="meta">Daily training · ${snapshot.played} ${snapshot.played===1?'game':'games'} saved</div>
+      <h2 id="feature-title">Today’s <em>session</em></h2>
+      <div class="durations" role="group" aria-label="Daily goal">${options}</div>
+      <progress value="${Math.min(snapshot.activeMs,minutes*60000)}" max="${minutes*60000}" aria-label="Daily progress"></progress>
+      <div>${playTime(snapshot.activeMs)} of ${minutes}:00 played</div>
+      ${next ? `<p>Only scored play counts. Finish each game to save your time.</p>
+        <div class="meta">Up next</div>
+        <ol class="daily-plan">${steps}</ol>
+        <button class="primary" data-daily>${snapshot.played?'Resume':'Start'} daily session →</button>` :
+        '<p>Daily goal reached. A new rotation arrives tomorrow.</p>'}
+      ${snapshot.recall && next !== 'pairs' ? '<p><button class="secondary" data-start="pairs">Review earlier Memory Postcards</button></p>' : ''}
+      </div><div class="wall" role="img" aria-label="A gallery wall displaying The Great Wave, Girl with a Pearl Earring, and Sunflowers"><img class="frame a" src="assets/wave.webp" alt=""><img class="frame b" src="assets/pearl.webp" alt=""><img class="frame c" src="assets/sun.webp" alt=""><i class="plate p1"></i><i class="plate p2"></i></div></section><section><div class="section-head"><h2>Game library</h2><a class="link" href="#library">View all games <span>↗</span></a></div>${cards()}</section>`;
   } else if (route === 'library') {
     main.innerHTML = '<div class="eye">'+Object.keys(games).length+' games</div><h1>Game Library</h1>'+cards();
   } else {
@@ -222,8 +251,75 @@ function shuffle(items) {
   }
   return list;
 }
+function dailyClock() {
+  if (!session?.day || session.activeSince == null) return;
+  const now = performance.now();
+  session.activeMs += now-session.activeSince;
+  session.activeSince = now;
+  const display = game.querySelector('#daily-time');
+  const elapsed = session.baseMs + session.activeMs;
+  if (display) display.textContent = elapsed >= minutes*60000 ? 'Goal reached · Finish this game' :
+    playTime(elapsed)+' / '+minutes+':00';
+}
+
+function resetIdleTimer() {
+  if (session?.activeSince == null || ['watch','numbers'].includes(session.id)) return;
+  clearTimeout(session.idleTimer);
+  session.idleTimer = setTimeout(pauseDaily,60000);
+}
+
+game.addEventListener('click',resetIdleTimer);
+document.addEventListener('keydown',resetIdleTimer);
+
+function stopDaily() {
+  dailyClock();
+  session.activeSince = null;
+  clearInterval(session.dailyTimer);
+  clearTimeout(session.idleTimer);
+}
+
+function resumeDaily() {
+  if (!session.day || session.warmup || session.activeSince != null) return;
+  session.activeSince = performance.now();
+  resetIdleTimer();
+  session.dailyTimer = setInterval(dailyClock,250);
+  dailyClock();
+}
+
+function pauseDaily() {
+  if (!dialog.open || session?.activeSince == null) return;
+  stopDaily();
+  if (session.id === 'watch') return watchPause();
+  if (session.id === 'choice') return speedPause();
+  session.pausedAt = performance.now();
+  if (session.deadline) clearInterval(session.clock);
+  game.hidden = true;
+  dialog.insertAdjacentHTML('beforeend','<div id="break"><h2>Daily training paused</h2>'+button('Resume','resume')+'</div>');
+  dialog.querySelector('#break button').focus();
+}
+
+dialog.addEventListener('click',e => {
+  if (!e.target.closest('#break button')) return;
+  const gap = performance.now()-session.pausedAt;
+  session.pausedAt = null;
+  dialog.querySelector('#break').remove();
+  game.hidden = false;
+  if (session.started != null) session.started += gap;
+  if (session.deadline) {
+    session.deadline += gap;
+    session.clock = setInterval(tick,200);
+  }
+  resumeDaily();
+  game.querySelector('input, .game-btn')?.focus();
+});
+
 function shell(label,title,body) {
   game.innerHTML = `<div class="game-top"><span class="eye">${label}</span><button class="close" data-action="close" aria-label="Close practice">×</button></div><h2 class="game-title" id="game-title">${title}</h2>${body}`;
+  if (session.activeSince != null) {
+    const clock = session.id === 'time' ? 'Daily training' : '<span id="daily-time"></span>';
+    game.insertAdjacentHTML('afterbegin',`<div class="daily-clock">${clock}${button('Pause','pause',false)}</div>`);
+    dailyClock();
+  }
   dialog.setAttribute('aria-labelledby','game-title');
 }
 function button(label,action,primary=true) {
@@ -245,7 +341,7 @@ function signalDeck() {
 function start(id, day = null) {
   clearTimers();
   session = {
-    id, day, warmup: true, answered: 0, score: 0, times: [], walls: [],
+    id, day, activeMs: 0, baseMs: snapshot.activeMs, warmup: true, answered: 0, score: 0, times: [], walls: [],
     level: 1, run: 0, bins: Array.from({length:4}, () => ({correct:0, attempts:0, times:[]})),
     usage: {}, pairs: [], signals: id === 'attention' ? signalDeck() : []
   };
@@ -331,6 +427,7 @@ function showRoute(study) {
 }
 
 function answerDirection(key) {
+  if (session.id === 'maze') return mazeMove(keys.indexOf(key));
   if (session.phase === 'waiting') {
     clearTimeout(timer);
     return submit(false);
@@ -531,6 +628,7 @@ function wordRound() {
 const locations = ['attic','balcony','cellar','dock','garden','hall','kitchen','loft','porch','shed','studio','tower','workshop','library','patio','barn'];
 const objects = ['anchor','basket','bell','brush','candle','coin','drum','feather','helmet','kettle','ladder','lantern','mirror','ribbon','shell','spoon'];
 function pairRound() {
+  session.phase = 'study';
   if (session.warmup) {
     session.quiz = [session.answered === 0 ? 256 : 257];
   } else if (!session.quiz) {
@@ -587,6 +685,7 @@ function verdict(correct) {
 
 function checkRecall(answer) {
   if (session.phase !== 'recall') return;
+  stopDaily();
   session.phase = 'feedback';
   const clean = answer.toLowerCase().trim();
   session.recalled = (session.id === 'backspan' ? clean.replace(/\s+/g,'') : clean) === session.solution;
@@ -597,6 +696,7 @@ function checkRecall(answer) {
 }
 
 function speedRound() {
+  resumeDaily();
   const directions = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].slice(0,Math.min(4,session.level+1));
   const choices = directions.map(key => button(arrows[keys.indexOf(key)]+' '+key.slice(5),key)).join('');
   session.phase = 'waiting';
@@ -615,6 +715,7 @@ function speedRound() {
 
 function speedPause() {
   clearTimeout(timer);
+  stopDaily();
   session.phase = 'paused';
   shell(label(),'Choice Flash paused',button('Resume trial','speed-resume'));
 }
@@ -627,6 +728,7 @@ function watchDeck() {
 function watchPause() {
   if (!dialog.open || session?.id !== 'watch' || !['watch-gap','watch-cue'].includes(session.phase)) return;
   clearTimeout(timer);
+  stopDaily();
   session.phase = 'paused';
   shell(label(),'Beacon Watch paused',button('Resume stream','watch-resume'));
 }
@@ -636,6 +738,7 @@ function watchRespond() {
 }
 
 function watchRound() {
+  resumeDaily();
   const target = session.warmup ? session.answered === 0 : session.stream[session.answered];
   const symbol = target ? '★' : shuffle(['●','◆','▲','■'])[0];
   session.phase = 'watch-gap';
@@ -716,6 +819,8 @@ function watchFeedback(levels) {
 }
 
 function nextRound() {
+  if (session.id !== 'time') resumeDaily();
+  if (extraGames[session.id]) return extraGames[session.id].round();
   if (session.id === 'watch') return watchRound();
   if (session.id === 'deduction') return clueRound();
   if (session.id === 'pairs') return pairRound();
@@ -774,6 +879,8 @@ function nextRound() {
 function clearTimers() {
   clearTimeout(timer);
   clearInterval(session?.clock);
+  clearInterval(session?.dailyTimer);
+  clearTimeout(session?.idleTimer);
 }
 
 function tick() {
@@ -785,6 +892,7 @@ function tick() {
 }
 
 function submit(correct) {
+  clearTimeout(timer);
   if (session.deadline && performance.now() >= session.deadline) return finish();
   session.answered++;
   if (session.warmup) {
@@ -793,7 +901,7 @@ function submit(correct) {
     const next = last ? button('Start scored session →','scored') : button('Next warm-up →','begin');
     shell(games[session.id].title, last ? 'Warm-up complete' : 'Warm-up 1 of 2',
       `${verdict(correct)}
-      ${['pairs','backspan','deduction'].includes(session.id) ? '<p class="game-text">The answer was <strong>'+session.solution+'</strong>.</p>' : ''}
+      ${(['pairs','backspan','deduction'].includes(session.id) || extraGames[session.id] && session.solution) ? '<p class="game-text">The answer was <strong>'+session.solution+'</strong>.</p>' : ''}
       ${last ? `<p class="game-text">Up next: ${games[session.id].format.toLowerCase()}.</p>` : ''}${next}`);
     const advance = game.querySelector('.game-btn');
     advance.setAttribute('aria-describedby','feedback');
@@ -838,6 +946,7 @@ function medianMs(values) {
 }
 
 function finish() {
+  stopDaily();
   clearTimers();
   session.deadline = 0;
   session.phase = 'done';
@@ -862,7 +971,10 @@ function finish() {
   }
   if (id === 'numbers') detail = `${score} correct in 60 seconds. `;
   record.key = randomKey(16);
-  if (session.day) record.daily = session.day;
+  if (session.day) {
+    record.daily = session.day;
+    record.activeMs = Math.min(86400000,Math.round(session.activeMs));
+  }
   session.record = record;
   session.scoreText = `<p class="score">${answered ? score + ' / ' + answered : '0 answered'}</p><p class="game-text">${answered ? Math.round(100*score/answered)+'% accuracy.' : 'No answers submitted.'} ${detail} Next ${id==='pairs'?'new deck':'session'} starts at level ${record.nextLevel}. Warm-ups excluded.</p>`;
   saveResult();
@@ -886,8 +998,8 @@ async function saveResult() {
   }
   if (session !== current) return;
   const daily = current.day && current.day === snapshot.day;
-  const next = daily && snapshot.plan.find(g => !snapshot.done.includes(g));
-  const message = daily && !next ? 'Daily session complete. All three results are saved.' : 'Score saved in your dashboard.';
+  const next = daily && nextDaily();
+  const message = daily ? playTime(snapshot.activeMs)+' of '+minutes+':00 saved. '+(next ? 'Keep going.' : 'Daily goal reached!') : 'Score saved in your dashboard.';
   current.summary = current.scoreText+`<p class="game-text">${message}</p><div class="actions">
     ${next ? button('Next: '+games[next].title+' →','daily-next') : current.day ? '' : button('Play again','again')}
     ${id==='gallery' ? button('Review walls','review',false) : ''}
@@ -908,9 +1020,17 @@ function review(index, after = false) {
 }
 
 main.addEventListener('click',e => {
+  const duration = e.target.closest('[data-minutes]');
+  if (duration) {
+    minutes = Number(duration.dataset.minutes);
+    localStorage.setItem('brainex.minutes',minutes);
+    render();
+    main.querySelector('[data-minutes="'+minutes+'"]').focus();
+    return;
+  }
   if (e.target.closest('[data-load]')) return load();
   if (e.target.closest('[data-daily]')) {
-    const next = snapshot.plan.find(id => !snapshot.done.includes(id));
+    const next = nextDaily();
     if (next) start(next,snapshot.day);
     return;
   }
@@ -933,9 +1053,10 @@ game.addEventListener('click',e => {
   if (!target || target.disabled) return;
   const action = target.dataset.action;
   if (action === 'close') dialog.close();
+  else if (action === 'pause') pauseDaily();
   else if (action === 'retry') saveResult();
   else if (action === 'daily-next') {
-    const next = snapshot.plan.find(id => !snapshot.done.includes(id));
+    const next = nextDaily();
     if (next && session.day === snapshot.day) start(next,snapshot.day);
     else dialog.close();
   }
@@ -972,7 +1093,8 @@ game.addEventListener('click',e => {
     if (session.selected.length === 2) submit(session.selected.every(n => session.wall.pair.includes(n)));
   } else if (['choose','waiting'].includes(session.phase) && keys.includes(action)) {
     answerDirection(action);
-  } else if (action === 'review') review(0);
+  } else if (extraGames[session.id]) extraAction(action);
+  else if (action === 'review') review(0);
   else if (action === 'replay') review(session.reviewIndex);
   else if (action === 'prev-wall') review(session.reviewIndex-1);
   else if (action === 'next-wall') review(session.reviewIndex+1);
@@ -983,6 +1105,7 @@ game.addEventListener('click',e => {
   }
 });
 document.addEventListener('keydown',e => {
+  if (game.hidden) return;
   if (dialog.open && session?.id === 'watch' && e.code === 'Space' && ['watch-gap','watch-cue'].includes(session.phase)) {
     if (e.target.closest('[data-action=close]')) return;
     e.preventDefault();
@@ -995,11 +1118,17 @@ document.addEventListener('keydown',e => {
   e.preventDefault();
   if (!e.repeat) answerDirection(e.key);
 });
-dialog.addEventListener('close',() => { clearTimers(); session = null; });
+dialog.addEventListener('close',() => {
+  clearTimers();
+  dialog.querySelector('#break')?.remove();
+  game.hidden = false;
+  session = null;
+});
 window.addEventListener('hashchange',() => { if (dialog.open) dialog.close(); render(); window.scrollTo(0,0); });
+window.addEventListener('blur',pauseDaily);
 window.addEventListener('blur',watchPause);
 document.addEventListener('visibilitychange',() => {
-  if (document.hidden) watchPause();
+  if (document.hidden) { pauseDaily(); watchPause(); }
   if (document.hidden && dialog.open && session?.id === 'choice' && ['waiting','choose'].includes(session.phase)) speedPause();
   if (!document.hidden && snapshot && !dialog.open) refresh().catch(() => {});
 });

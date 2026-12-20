@@ -1,4 +1,27 @@
 services:
+  tunnel:
+    profiles: ["public"]
+    image: cloudflare/cloudflared:2026.12.0
+    user: "${BRAINEX_TUNNEL_UID:-1000}"
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel-token"]
+    environment:
+      TUNNEL_METRICS: 127.0.0.1:20241
+    volumes:
+      - type: bind
+        source: ${HOME}/.config/brainex/tunnel-token
+        target: /run/secrets/tunnel-token
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
   web:
     build:
       context: .
